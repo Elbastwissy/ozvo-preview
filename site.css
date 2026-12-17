@@ -234,4 +234,28 @@ html.menu{overflow:hidden}
 .still .film-g .stage{height:auto;min-height:100svh;display:flex;align-items:flex-end}
 .still .film-g .copy{position:relative;left:0;bottom:0;padding:66svh var(--gut) 40px;width:auto}
 .still .st5{gap:32px}.still .st5 > li{grid-area:auto;visibility:visible}.still .st5 h3{font-size:clamp(1.75rem,3vw,3rem)}.still .st5 p{margin-top:6px}
+
+/* ===== System v1 (17 Dec 2026, his pick B). Text: white, or grey #A3A3A3. Type: t1, t2, t3, row statement 21 px, body 17 px, small 14 px.
+   Spacing on 8 px. Controls: an action is a plate (56 px, words left, arrow right, the mark's cut corner); white plate = the main action of a page.
+   Going to a page from a list (notes, menu, next) = the row itself with a thin grey arrow, never a box. ===== */
+.say .t3,.hz-c .t3,.lede,.st5 p,.check .t3,.film .sub,.board th,.mk-t,.fc a,.nav a,.sh-2 a,.letter .body,.small,.nt-p,.row dt,.row .dt,.nx-l,.ft-l,.ft-b,.n{color:#A3A3A3}
+.letter .body p:first-child,.board tr.is-on th,.board tr.is-on .mk-t{color:#fff}
+@media(hover:hover){.nav a:hover,.nav a[aria-current],.fc a:hover{color:#fff}}
+.small,.ft-l,.nx-l,.row dt,.row .dt,.nt-n,.cp,.n,.mk-s,.vf label{font-size:.875rem;line-height:1.5;letter-spacing:0}
+.nav a,.fc a,.sh-2 a,.menu-btn,.st5 p,.film .sub,.lede,.say .t3,.hz-c .t3,.check .t3{font-size:1.0625rem;line-height:1.55;font-stretch:100%;font-weight:400;letter-spacing:0}
+.row dd,.row .dd{font-size:clamp(1.3125rem,1.8vw,1.75rem);line-height:1.35;font-weight:420;font-stretch:104%}
+.facts dd{font-size:1.0625rem;line-height:1.55;font-stretch:100%}
+@media(max-width:899px){.row{padding:24px 0 32px}.nt{padding:24px 0 32px}.nx .wrap{padding-top:32px;padding-bottom:40px}}
+.sh-1 a{padding:16px 0}
+.ib{width:auto;height:auto;background:none;clip-path:none;color:#A3A3A3}.ib::before{display:none}
+.ib .ic,.sh-1 .ic{width:20px;height:20px}
+a:active .ib{background:none}@media(hover:hover){a:hover .ib{background:none;color:#fff}a:hover .ib::before{background:none}}
+.nx .ib{margin-top:-10px}
+.lk:not(.back){position:relative;justify-content:space-between;gap:32px;min-height:56px;min-width:212px;padding:0 20px 0 24px;color:#fff;background:rgba(255,255,255,.5);clip-path:polygon(0 0,100% 0,100% calc(100% - 14px),calc(100% - 9.8px) 100%,0 100%)}
+.lk:not(.back)::before{content:"";position:absolute;inset:1px;background:#000;clip-path:polygon(0 0,100% 0,100% calc(100% - 13.6px),calc(100% - 9.5px) 100%,0 100%);transition:background-color .3s var(--ease)}
+.lk:not(.back) > *{position:relative}.lk:not(.back) .ib{color:#fff}
+.lk:not(.back):active::before{background:#222}@media(hover:hover){.lk:not(.back):hover::before{background:#141414}}
+.lk.back{gap:12px}
+.btn,.vf button{min-height:56px;min-width:212px;padding:0 20px 0 24px;gap:32px}
+.say .lk{margin-top:8px}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition-duration:.01ms!important}}
