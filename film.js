@@ -1,12 +1,14 @@
 /* OZVO films: path-traced frames drawn on a canvas. Portrait and landscape are separate renders.
    Nothing plays on arrival: the first paint is the finished, sharp picture, and the frames only follow the scroll.
-   Loader: 16 at a time, timeout, 3 retries, then an in-place "Load again". */
+   Phones (v2, 17 Dec 2026): while the finger moves the film is drawn from small "motion" frames (m/, 540 px wide) that are
+   decoded off the main thread a few frames ahead; when the finger rests, the sharp 1080 frame of that moment fades in above.
+   Loader: 12 at a time, timeout, 3 retries, then an in-place "Load again". */
 (function () {
   'use strict';
   var reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   var lite = !!(navigator.connection && navigator.connection.saveData);
   function isTall() { return innerWidth <= innerHeight; }
-  var films = [], lastScroll = 0, LANES = 16;
+  var films = [], lastScroll = 0, LANES = 12, canBM = typeof createImageBitmap === 'function';
   window.__films = films;
   if (reduce || lite) {
     /* one still for each film: the frame the film rests on */
@@ -16,6 +18,7 @@
       f.querySelector('.poster source').srcset = n + '/p/' + k + '.webp'; f.querySelector('.poster img').src = n + '/l/' + k + '.webp';
     });
   }
+  function pad(f) { return ('00' + f).slice(-3); }
 
   function Film(root) {
     var self = this;
@@ -23,6 +26,8 @@
     this.n = +root.getAttribute('data-n') * 2 - 1; /* every second one is a frame between two frames: 050, 050b, 051 */ this.from = +root.getAttribute('data-from') || 1;
     this.hiList = (root.getAttribute('data-hi') || '').split(',').filter(Boolean).map(Number);
     this.cv = root.querySelector('canvas'); this.ctx = this.cv.getContext('2d');
+    this.sharp = new Image(); this.sharp.className = 'sharp'; this.sharp.alt = ''; this.sharp.decoding = 'async'; this.sharp.setAttribute('aria-hidden', 'true');
+    this.cv.parentNode.insertBefore(this.sharp, this.cv.nextSibling);
     this.poster = root.querySelector('.poster'); this.bar = root.querySelector('.prog');
     this.msg = root.querySelector('.state span'); this.btn = root.querySelector('.state button');
     this.steps = [].slice.call(root.querySelectorAll('.st5 > li')); this.pips = [].slice.call(root.querySelectorAll('.pips i'));
@@ -32,8 +37,7 @@
         scrollTo({ top: r.getBoundingClientRect().top + scrollY + span * (k + .85) / self.pips.length, behavior: 'smooth' });
       });
     });
-    this.mix = root.hasAttribute('data-mix'); /* only where neighbours are so close that no double edge shows */
-    this.step = -1; this.gen = 0; this.raf = 0; this.started = false;
+    this.step = -1; this.gen = 0; this.raf = 0; this.started = false; this.bm = {}; this.fill = [];
     this.btn.addEventListener('click', function () {
       self.btn.hidden = true; self.msg.textContent = 'Loading the film again.';
       var l = self.failed.slice(); self.failed = []; self.load(l);
@@ -43,12 +47,23 @@
   }
   var F = Film.prototype;
   F.reset = function () {
-    this.gen++; this.tall = isTall(); this.dir = this.name + (this.tall ? '/p/' : '/l/');
-    this.frames = new Array(this.n).fill(null); this.hi = {}; this.failed = []; this.loaded = 0;
-    this.cur = 0; this.drawn = null; this.ready = false;
+    this.gen++; this.tall = isTall();
+    this.dir = this.name + (this.tall ? '/m/' : '/l/'); /* what the canvas draws */
+    this.sdir = this.name + (this.tall ? '/p/' : '/l/'); /* the sharp picture shown at rest */
+    this.frames = new Array(this.n).fill(null); this.failed = []; this.loaded = 0;
+    this.trim(-99, 0); this.bp = {}; this.bq = 0; this.iw = 0; this.ih = 0;
+    this.cur = 0; this.drawn = null; this.ready = false; this.lastDraw = 0;
+    this.unrest();
     this.poster.style.visibility = ''; this.msg.textContent = ''; this.btn.hidden = true;
   };
-  F.src = function (i) { return this.dir + ('00' + ((i >> 1) + this.from)).slice(-3) + (i & 1 ? 'b' : '') + '.webp'; };
+  F.src = function (i) { return this.dir + pad((i >> 1) + this.from) + (i & 1 ? 'b' : '') + '.webp'; };
+  /* the sharp picture of a whole frame: a 1170 still where one was rendered, the 1080 frame on phones. Wide frames are already sharp */
+  F.sharpSrc = function (i) {
+    if (i & 1) return '';
+    var f = (i >> 1) + this.from;
+    if (this.hiList.indexOf(f) >= 0) return this.sdir + 'h' + pad(f) + '.webp';
+    return this.tall ? this.sdir + pad(f) + '.webp' : '';
+  };
   F.start = function () {
     if (this.started) return; this.started = true;
     var o = [], seen = {}, i, n = this.n, add = function (k) { if (!seen[k]) { seen[k] = 1; o.push(k); } };
@@ -88,6 +103,7 @@
         if (done) return; done = true; clearTimeout(timer);
         if (gen !== self.gen) return;
         self.frames[i] = img; self.loaded++;
+        if (!self.iw) { self.iw = img.naturalWidth; self.ih = img.naturalHeight; self.size(); }
         self.tick(); cb();
       };
       img.onerror = fail; img.decoding = 'async';
@@ -96,22 +112,17 @@
     for (var w = 0; w < LANES; w++) next();
   };
   F.finish = function () {
-    var self = this;
     if (this.failed.length) { this.msg.textContent = 'Part of the film did not load.'; this.btn.hidden = false; return; }
     this.msg.textContent = '';
     if (this.ready) return; this.ready = true;
-    var gen = this.gen;
-    this.hiList.forEach(function (f) {
-      var im = new Image();
-      im.onload = function () { if (gen === self.gen) { self.hi[(f - self.from) * 2] = im; self.tick(); } };
-      im.src = self.dir + 'h' + ('00' + f).slice(-3) + '.webp';
-    });
     this.took = performance.now() - this.t0; this.tick();
   };
+  /* the canvas holds no more pixels than a frame has: the browser scales it up, which costs nothing */
   F.size = function () {
-    var dpr = Math.min(devicePixelRatio || 1, this.tall ? 3 : 2), r = this.cv.getBoundingClientRect();
-    var w = Math.round(r.width * dpr), h = Math.round(r.height * dpr);
-    if (!w || !h) return;
+    var r = this.cv.getBoundingClientRect(); if (!r.width || !r.height) return;
+    var iw = this.iw || (this.tall ? 540 : 1600), ih = this.ih || (this.tall ? 960 : 900);
+    var s = this.tall ? r.width / iw : Math.max(r.width / iw, r.height / ih), k = Math.min(devicePixelRatio || 1, 1 / s);
+    var w = Math.round(r.width * k), h = Math.round(r.height * k);
     if (w !== this.cv.width || h !== this.cv.height) { this.cv.width = w; this.cv.height = h; this.drawn = null; }
     this.tick();
   };
@@ -122,25 +133,65 @@
     }
     return -1;
   };
-  F.put = function (im, alpha) {
-    /* tall: full width, top aligned (the film fades to black below). wide: cover, held on the subject */
-    var W = this.cv.width, H = this.cv.height, iw = im.naturalWidth, ih = im.naturalHeight, s = this.tall ? W / iw : Math.max(W / iw, H / ih), dw = iw * s, dh = ih * s;
-    this.ctx.globalAlpha = alpha;
-    this.ctx.drawImage(im, this.tall ? 0 : (W - dw) * .72, this.tall ? 0 : (H - dh) * .5, dw, dh);
-    this.ctx.globalAlpha = 1;
+  /* decoded frames around the one on screen, more of them in the direction of travel. A resting or distant film keeps almost none */
+  F.trim = function (c, keep) {
+    for (var k in this.bm) if (Math.abs(k - c) > keep) { if (this.bm[k].close) this.bm[k].close(); delete this.bm[k]; }
   };
-  F.draw = function () {
-    var r = Math.round(this.cur), i = this.nearest(r);
+  F.warm = function (c, d) {
+    if (!canBM || this.nobm) return;
+    var self = this, gen = this.gen, ahead = this.tall ? 10 : 4, o, i;
+    this.trim(c, ahead + 1);
+    for (o = 0; o <= ahead + 3 && this.bq < 4; o++) {
+      i = o <= ahead ? c + o * d : c - (o - ahead) * d;
+      if (i < 0 || i >= this.n || !this.frames[i] || this.bm[i] || this.bp[i]) continue;
+      this.bp[i] = 1; this.bq++;
+      (function (i) {
+        createImageBitmap(self.frames[i]).then(function (b) {
+          if (gen !== self.gen) { if (b.close) b.close(); return; }
+          self.bq--; delete self.bp[i];
+          if (Math.abs(i - self.cur) > ahead + 1) { if (b.close) b.close(); } else self.bm[i] = b;
+          self.tick();
+        }, function () { if (gen === self.gen) { self.bq--; delete self.bp[i]; self.nobm = true; self.tick(); } });
+      })(i);
+    }
+  };
+  F.put = function (im) {
+    /* tall: full width, top aligned (the film fades to black below). wide: cover, held on the subject */
+    var W = this.cv.width, H = this.cv.height, iw = im.naturalWidth || im.width, ih = im.naturalHeight || im.height, s = this.tall ? W / iw : Math.max(W / iw, H / ih), dw = iw * s, dh = ih * s;
+    this.ctx.drawImage(im, this.tall ? 0 : (W - dw) * .72, this.tall ? 0 : (H - dh) * .5, dw, dh);
+  };
+  F.draw = function (now, moving) {
+    var r = Math.round(this.cur), i = this.nearest(r), j = i, im, d;
     if (i < 0 || !this.cv.offsetWidth) return;
-    /* at the top the sharp poster stays until its own sharp frame is ready */
-    if (this.drawn === null && r === 0 && this.hiList[0] === this.from && !this.hi[0]) return;
-    var lo = Math.floor(this.cur), mix = this.cur - lo, two = mix > .04 && mix < .96 && this.slow && this.frames[lo] && this.frames[lo + 1];
-    var rest = !two && i === r && Math.abs(this.cur - r) < .001 && this.hi[i];
-    var key = two ? 'm' + this.cur.toFixed(2) : (rest ? 'h' : 'f') + i; if (key === this.drawn) return;
-    this.put(two ? this.frames[lo] : rest || this.frames[i], 1);
-    if (two) this.put(this.frames[lo + 1], mix);
+    /* at the top the sharp poster stays until the film is moved */
+    if (this.drawn === null && this.cur < .5) return;
+    im = this.bm[i];
+    if (!im && canBM && !this.nobm) {
+      /* a decoded neighbour, or one more frame of the same picture, is better than a decode that blocks the finger */
+      for (d = 1; d <= 2 && !im; d++) { if (this.bm[i - d]) { im = this.bm[j = i - d]; } else if (this.bm[i + d]) { im = this.bm[j = i + d]; } }
+      if (!im && moving && this.drawn !== null && this.bq && now - this.lastDraw < 90) return;
+    }
+    if (!im) { im = this.frames[i]; j = i; }
+    if (j === this.drawn) return;
+    this.put(im);
     if (this.drawn === null) this.poster.style.visibility = 'hidden';
-    this.drawn = key;
+    this.drawn = j; this.lastDraw = now;
+  };
+  /* at rest: the sharp picture of this exact frame fades in above the canvas. On the first move it is gone in the same frame */
+  F.rest = function (i) {
+    if (this.want === i || this.drawn === null) return;
+    var self = this, gen = this.gen, u = this.sharpSrc(i), im = this.sharp;
+    clearTimeout(this.rt); this.want = i; if (!u) return;
+    this.rt = setTimeout(function () {
+      function show() { if (gen === self.gen && self.want === i && self.drawn === i) im.classList.add('on'); }
+      if (im.getAttribute('src') === u && im.complete && im.naturalWidth) return show();
+      im.onload = function () { if (im.decode) im.decode().then(show, show); else show(); };
+      im.src = u;
+    }, 110);
+  };
+  F.unrest = function () {
+    if (this.want === -1) return;
+    clearTimeout(this.rt); this.want = -1; this.sharp.onload = null; this.sharp.classList.remove('on');
   };
   F.progress = function () {
     var span = this.root.offsetHeight - innerHeight;
@@ -156,17 +207,18 @@
   };
   F.frame = function () {
     this.raf = 0;
-    var p = this.progress();
-    this.pips.forEach(function (e, k, all) { e.style.setProperty('--f', Math.min(Math.max(p * all.length - k, 0), 1).toFixed(3)); });
+    var p = this.progress(), fill = this.fill;
+    this.pips.forEach(function (e, k, all) { var v = Math.min(Math.max(p * all.length - k, 0), 1).toFixed(3); if (fill[k] !== v) { fill[k] = v; e.style.setProperty('--f', v); } });
     this.setStep(p);
     if (p > 0 && this.ready && !this.half) this.between();
-    /* the same feel on 60 and 120 Hz screens: ease by elapsed time. In between two frames both are mixed;
-       when the finger rests the film settles on one whole, sharp frame */
-    var now = performance.now(), dt = Math.min(now - (this.at || now - 16), 64), t = p * (this.n - 1), moving = now - lastScroll < 130;
+    /* the same feel on 60 and 120 Hz screens: ease by elapsed time. When the finger rests the film settles on one whole frame */
+    var now = performance.now(), dt = Math.min(now - (this.at || now - 16), 64), t = p * (this.n - 1), moving = now - lastScroll < 130, was = this.cur;
     this.at = now; if (!moving) t = Math.round(t / 2) * 2;
-    this.slow = this.mix && Math.abs(t - this.cur) < 5;
     this.cur += (t - this.cur) * (1 - Math.exp(-dt / 62)); if (Math.abs(t - this.cur) < .012) this.cur = t;
-    this.draw();
+    var still = !moving && this.cur === t, c = Math.round(this.cur);
+    if (still && this.drawn === c && this.bm[c]) this.trim(c, 2); else this.warm(c, t < was ? -1 : 1);
+    this.draw(now, moving);
+    if (still && this.drawn === c) this.rest(c); else this.unrest();
     if (moving || this.cur !== t) this.tick(); else this.at = 0;
   };
 

@@ -14,10 +14,11 @@
   D.addEventListener('touchstart',function(){},{passive:true});
 
   /* header: the shade follows the first 56 px of scroll; reading down hides it, one move up brings it back */
-  var hd=D.querySelector('.hd'), lastY=0, turnY=0, hf=0, up=false, sh=-1;
+  var hd=D.querySelector('.hd'), lastY=0, turnY=0, hf=0, up=false, sh=-1, moved=false;
   function header(){
     hf=0; var y=Math.max(0,scrollY), v=Math.round(Math.min(1,y/56)*25)/25;
     if(v!==sh){ sh=v; hd.style.setProperty('--sh',v); }
+    if((y>24)!==moved){ moved=y>24; root.classList.toggle('moved',moved); }
     if((y>lastY)!==(lastY>turnY)) turnY=lastY;
     var u=up; if(y<90) u=false; else if(y-turnY>24) u=true; else if(turnY-y>24) u=false;
     if(open) u=false; if(u!==up){ up=u; hd.classList.toggle('up',u); }
@@ -47,7 +48,7 @@
   function setMenu(o){
     if(o===open) return; open=o; sheet.style.transform='';
     sheet.classList.toggle('open',o); root.classList.toggle('menu',o); btn.setAttribute('aria-expanded',o?'true':'false');
-    btn.textContent=o?btn.getAttribute('data-close'):btn.getAttribute('data-open');
+    btn.firstElementChild.textContent=o?btn.getAttribute('data-close'):btn.getAttribute('data-open');
     D.getElementById('main').inert=o;
     if(o) sheet.style.touchAction=sheet.scrollHeight>sheet.clientHeight+1?'auto':'';
     header();
@@ -101,7 +102,9 @@
   [].forEach.call(D.querySelectorAll('[data-copy]'),function(b){
     var back; b.addEventListener('click',function(){
       var t=b.getAttribute('data-copy');
-      function done(ok){ b.textContent=ok?'Copied':'Copy'; b.classList.toggle('ok',ok); clearTimeout(back); back=setTimeout(function(){ b.textContent='Copy'; b.classList.remove('ok'); },1800); }
+      var lab=b.querySelector('.cp-t'), use=b.querySelector('use');
+      function set(ok){ lab.textContent=ok?'Copied':'Copy'; use.setAttribute('href',ok?'#i-ok':'#i-copy'); b.classList.toggle('ok',ok); }
+      function done(ok){ set(ok); clearTimeout(back); back=setTimeout(function(){ set(false); },1800); }
       function old(){ var i=D.createElement('textarea'); i.value=t; i.setAttribute('readonly',''); i.style.cssText='position:fixed;top:0;opacity:0;font-size:16px'; D.body.appendChild(i); i.select(); var ok=false; try{ ok=D.execCommand('copy'); }catch(e){} i.remove(); done(ok); }
       if(navigator.clipboard&&W.isSecureContext) navigator.clipboard.writeText(t).then(function(){ done(true); },old); else old();
     });
