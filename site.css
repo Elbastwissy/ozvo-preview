@@ -258,4 +258,19 @@ a:active .ib{background:none}@media(hover:hover){a:hover .ib{background:none;col
 .lk.back{gap:12px}
 .btn,.vf button{min-height:56px;min-width:212px;padding:0 20px 0 24px;gap:32px}
 .say .lk{margin-top:8px}
+
+/* ===== Detail round (17 Dec 2026): dark form controls, press rows, print for due diligence ===== */
+html{color-scheme:dark}
+.press dd{display:grid;gap:20px;justify-items:start;max-width:none}.press .bp{max-width:40ch}
+.press .cp{justify-content:flex-start;min-width:0;margin:-8px 0}.press .lk.dl{display:inline-flex;margin:4px 0 0;padding:0 20px 0 24px;text-decoration:none;font-size:1.0625rem;line-height:1.55;font-weight:500;font-stretch:100%;letter-spacing:0}
+.upd{margin-top:40px}
+@media print{
+  @page{margin:18mm}
+  html{color-scheme:light}html,body{background:#fff!important;color:#000!important}
+  *{color:#000!important;background:none!important;box-shadow:none!important;text-shadow:none!important}
+  .hd,.sheet,.skip,.nx,.ph .shot,.cp,.check,.ft-t,.ft-c,.cue,canvas,.sharp,.poster,.lk,.film,.pips,.dial-w,.sp{display:none!important}
+  .view{display:none!important}.view.on{display:block!important}.ph:not(.hasimg),.ph.hasimg{padding-top:0;min-height:0}.ph.hasimg>.wrap{padding-bottom:0}
+  .page{padding-top:24px;padding-bottom:24px}.row{break-inside:avoid;padding:12px 0;border-color:#999!important}.rows{border-color:#999!important}
+  .t1{font-size:28pt}.row dd,.row .dd{font-size:12pt}.facts dd{font-size:11pt}.ft{border:0}.ft .wrap{padding:12px 0 0}
+}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition-duration:.01ms!important}}
